@@ -2,7 +2,7 @@ import { ref, computed } from 'vue'
 import { useInventoryStore } from '@/stores/inventory'
 import { pluginLoader } from '@/engine/PluginLoader'
 import { ItemRarity, RARITY_NAMES, RARITY_COLORS } from '@/types'
-import type { Item, Recipe } from '@/types'
+import type { Item, Recipe, CraftPreview } from '@/types'
 
 export function useItems() {
   const inventoryStore = useInventoryStore()
@@ -52,6 +52,10 @@ export function useItems() {
     return inventoryStore.craft(recipe)
   }
 
+  function getCraftPreview(recipe: Recipe): CraftPreview {
+    return inventoryStore.getCraftPreview(recipe)
+  }
+
   function useItem(itemId: string, diaryId: string): boolean {
     return inventoryStore.useItem(itemId, diaryId)
   }
@@ -85,6 +89,7 @@ export function useItems() {
     getItemCount,
     canCraftRecipe,
     craftItem,
+    getCraftPreview,
     useItem,
     getRarityName,
     getRarityColor,

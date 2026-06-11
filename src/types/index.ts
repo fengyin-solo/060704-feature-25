@@ -149,6 +149,23 @@ export interface Recipe {
   output: { itemId: string; count: number }
 }
 
+export interface CraftPreviewItem {
+  itemId: string
+  itemName: string
+  icon: string
+  rarity: ItemRarity
+  currentCount: number
+  changeCount: number
+  remainingCount: number
+}
+
+export interface CraftPreview {
+  canCraft: boolean
+  inputs: CraftPreviewItem[]
+  output: CraftPreviewItem
+  message?: string
+}
+
 export interface InventoryItem {
   itemId: string
   count: number

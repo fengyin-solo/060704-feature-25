@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import type { InventoryItem, Recipe } from '@/types'
+import type { InventoryItem, Recipe, CraftPreview, CraftPreviewItem } from '@/types'
 import { storage } from '@/utils/storage'
 import { pluginLoader } from '@/engine/PluginLoader'
 import { useDiaryStore } from './diary'
@@ -82,6 +82,43 @@ export const useInventoryStore = defineStore('inventory', () => {
     return true
   }
 
+  function getCraftPreview(recipe: Recipe): CraftPreview {
+    const canCraftResult = canCraft(recipe)
+    
+    const inputs: CraftPreviewItem[] = recipe.inputs.map(input => {
+      const item = pluginLoader.getItem(input.itemId)
+      const currentCount = getItemCount(input.itemId)
+      return {
+        itemId: input.itemId,
+        itemName: item?.name || input.itemId,
+        icon: item?.icon || '❓',
+        rarity: item?.rarity || 'common',
+        currentCount,
+        changeCount: -input.count,
+        remainingCount: currentCount - input.count
+      }
+    })
+    
+    const outputItem = pluginLoader.getItem(recipe.output.itemId)
+    const outputCurrentCount = getItemCount(recipe.output.itemId)
+    const output: CraftPreviewItem = {
+      itemId: recipe.output.itemId,
+      itemName: outputItem?.name || recipe.output.itemId,
+      icon: outputItem?.icon || '❓',
+      rarity: outputItem?.rarity || 'common',
+      currentCount: outputCurrentCount,
+      changeCount: recipe.output.count,
+      remainingCount: outputCurrentCount + recipe.output.count
+    }
+    
+    return {
+      canCraft: canCraftResult,
+      inputs,
+      output,
+      message: canCraftResult ? undefined : '材料不足，无法合成'
+    }
+  }
+
   function getAvailableRecipes(): Recipe[] {
     return recipes.value.filter(r => canCraft(r))
   }
@@ -140,6 +177,7 @@ export const useInventoryStore = defineStore('inventory', () => {
     removeItem,
     canCraft,
     craft,
+    getCraftPreview,
     getAvailableRecipes,
     useItem
   }

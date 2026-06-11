@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue'
 import { useItems } from '@/composables/useItems'
 import { ItemRarity, RARITY_NAMES, RARITY_COLORS } from '@/types'
-import type { Item, Recipe } from '@/types'
+import type { Item, Recipe, CraftPreview } from '@/types'
 import { pluginLoader } from '@/engine/PluginLoader'
 
 const {
@@ -10,6 +10,7 @@ const {
   allRecipes,
   canCraftRecipe,
   craftItem,
+  getCraftPreview,
   getRecipeInputNames,
   getRecipeOutputName
 } = useItems()
@@ -17,6 +18,9 @@ const {
 const activeTab = ref<'items' | 'craft'>('items')
 const craftingMessage = ref<string | null>(null)
 const messageType = ref<'success' | 'error'>('success')
+const previewVisible = ref(false)
+const currentPreview = ref<CraftPreview | null>(null)
+const pendingRecipe = ref<Recipe | null>(null)
 
 const rarityOrder: ItemRarity[] = [
   ItemRarity.EPIC,
@@ -41,13 +45,29 @@ function showMessage(msg: string, type: 'success' | 'error') {
 }
 
 function handleCraft(recipe: Recipe) {
-  const success = craftItem(recipe)
+  const preview = getCraftPreview(recipe)
+  currentPreview.value = preview
+  pendingRecipe.value = recipe
+  previewVisible.value = true
+}
+
+function confirmCraft() {
+  if (!pendingRecipe.value) return
+  
+  const success = craftItem(pendingRecipe.value)
   if (success) {
-    const outputName = getRecipeOutputName(recipe)
+    const outputName = getRecipeOutputName(pendingRecipe.value)
     showMessage(`✓ 合成成功: ${outputName}`, 'success')
   } else {
     showMessage('✗ 合成失败：材料不足', 'error')
   }
+  closePreview()
+}
+
+function closePreview() {
+  previewVisible.value = false
+  currentPreview.value = null
+  pendingRecipe.value = null
 }
 
 function getItemEffectivenessText(item: Item): string {
@@ -240,7 +260,7 @@ function getItemEffectivenessText(item: Item): string {
               :disabled="!canCraftRecipe(recipe)"
               @click="handleCraft(recipe)"
             >
-              {{ canCraftRecipe(recipe) ? '⚗️ 合成' : '材料不足' }}
+              {{ canCraftRecipe(recipe) ? '👁️ 预览合成' : '材料不足' }}
             </button>
           </div>
         </div>
@@ -261,6 +281,116 @@ function getItemEffectivenessText(item: Item): string {
         <li>• 道具可在日记详情页中使用</li>
       </ul>
     </div>
+
+    <teleport to="body">
+      <transition name="fade">
+        <div
+          v-if="previewVisible && currentPreview"
+          class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          @click.self="closePreview"
+        >
+          <div class="w-full max-w-md bg-gray-900 border-2 border-diary-fresh rounded-lg p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-6">
+              <h2 class="font-vt323 text-2xl text-diary-fresh glow-text">
+                ⚗️ 合成预览
+              </h2>
+              <button
+                class="text-gray-400 hover:text-white text-2xl font-vt323"
+                @click="closePreview"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div v-if="currentPreview.message" class="mb-4 p-3 bg-red-900/30 border border-red-500 rounded text-red-400 font-vt323 text-center">
+              {{ currentPreview.message }}
+            </div>
+
+            <div class="space-y-6">
+              <div>
+                <h3 class="font-vt323 text-lg text-gray-300 mb-3">📦 消耗材料</h3>
+                <div class="space-y-2">
+                  <div
+                    v-for="input in currentPreview.inputs"
+                    :key="input.itemId"
+                    class="flex items-center justify-between p-3 bg-gray-800/50 rounded border border-gray-700"
+                  >
+                    <div class="flex items-center gap-3">
+                      <span class="text-2xl">{{ input.icon }}</span>
+                      <div>
+                        <p
+                          class="font-vt323"
+                          :style="{ color: RARITY_COLORS[input.rarity] }"
+                        >
+                          {{ input.itemName }}
+                        </p>
+                        <p class="text-xs text-gray-500 font-vt323">
+                          当前: {{ input.currentCount }} → 剩余: <span class="text-red-400">{{ input.remainingCount }}</span>
+                        </p>
+                      </div>
+                    </div>
+                    <span class="text-red-400 font-vt323 text-lg">
+                      {{ input.changeCount }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex justify-center">
+                <span class="text-3xl text-diary-fresh">↓</span>
+              </div>
+
+              <div>
+                <h3 class="font-vt323 text-lg text-gray-300 mb-3">✨ 获得道具</h3>
+                <div
+                  class="flex items-center justify-between p-3 bg-gray-800/50 rounded border-2"
+                  :style="{ borderColor: RARITY_COLORS[currentPreview.output.rarity] + '60' }"
+                >
+                  <div class="flex items-center gap-3">
+                    <span class="text-3xl">{{ currentPreview.output.icon }}</span>
+                    <div>
+                      <p
+                        class="font-vt323 text-lg"
+                        :style="{ color: RARITY_COLORS[currentPreview.output.rarity] }"
+                      >
+                        {{ currentPreview.output.itemName }}
+                      </p>
+                      <p class="text-xs text-gray-500 font-vt323">
+                        当前: {{ currentPreview.output.currentCount }} → 剩余: <span class="text-green-400">{{ currentPreview.output.remainingCount }}</span>
+                      </p>
+                    </div>
+                  </div>
+                  <span class="text-green-400 font-vt323 text-xl">
+                    +{{ currentPreview.output.changeCount }}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex gap-3 mt-6">
+              <button
+                class="flex-1 btn-pixel px-4 py-3 font-vt323 text-gray-400 border-gray-600"
+                @click="closePreview"
+              >
+                取消
+              </button>
+              <button
+                class="flex-1 btn-pixel px-4 py-3 font-vt323"
+                :class="[
+                  currentPreview.canCraft
+                    ? 'text-diary-fresh border-diary-fresh'
+                    : 'text-gray-600 border-gray-700 cursor-not-allowed'
+                ]"
+                :disabled="!currentPreview.canCraft"
+                @click="confirmCraft"
+              >
+                {{ currentPreview.canCraft ? '✅ 确认合成' : '材料不足' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </transition>
+    </teleport>
   </div>
 </template>
 
